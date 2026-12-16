@@ -8,6 +8,7 @@ from accountant.models import (
     ExcludedEntity,
     JournalEntry,
     ReasonRule,
+    Recurrence,
     RefTypeRule,
     WalletDivision,
 )
@@ -40,6 +41,7 @@ class DivisionAdmin(admin.ModelAdmin):
 class RefInline(admin.TabularInline):
     model = RefTypeRule
     form = RefTypeRuleForm
+    fields = ("ref_type", "display_name", "mode", "split_reasons", "order")
     extra = 0
     show_change_link = True
 
@@ -76,12 +78,26 @@ class ReasonRuleForm(forms.ModelForm):
             "Rules with the same display name merge into one row within this reference type. "
             "Use identical spelling and capitalization."
         )
+        self.fields["recurrence"].choices = [("", "Use category recurrence"), *Recurrence.choices]
+        self.fields[
+            "recurrence"
+        ].help_text = "For a shared display name, the first rule by order and ID sets recurrence."
+        for field in ("revenue_recurrence", "expense_recurrence"):
+            self.fields[field].choices = [("", "Use subcategory recurrence"), *Recurrence.choices]
 
 
 class ReasonInline(admin.TabularInline):
     model = ReasonRule
     form = ReasonRuleForm
-    fields = ("reason", "match_type", "display_name", "order")
+    fields = (
+        "reason",
+        "match_type",
+        "display_name",
+        "order",
+        "recurrence",
+        "revenue_recurrence",
+        "expense_recurrence",
+    )
     extra = 0
 
 
@@ -90,6 +106,11 @@ class RefRuleAdmin(admin.ModelAdmin):
     form = RefTypeRuleForm
     list_display = ("display_name", "dashboard", "ref_type", "mode", "split_reasons")
     list_filter = ("dashboard", "mode")
+    fieldsets = (
+        (None, {"fields": ("dashboard", "ref_type", "display_name", "split_reasons", "order")}),
+        ("Visibility", {"fields": ("mode", "revenue_mode", "expense_mode")}),
+        ("Recurrence", {"fields": ("recurrence", "revenue_recurrence", "expense_recurrence")}),
+    )
     inlines = (ReasonInline,)
 
 

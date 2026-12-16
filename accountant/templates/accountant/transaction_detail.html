@@ -1,0 +1,48 @@
+{% extends "accountant/base.html" %}
+{% load accountant tz %}
+{% block page_title %}Transaction {{ entry.entry_id }} · {{ dashboard.name }}{% endblock %}
+{% block accountant_content %}
+<header class="acct-heading">
+  <a class="acct-text-link" href="{% url 'accountant:transactions' dashboard.pk %}{% querystring %}">← Transactions</a>
+  <h1 class="acct-transaction-title">Transaction #{{ entry.entry_id }}</h1>
+  <p>{{ entry.date|utc|date:"j M Y, H:i" }} UTC · {{ division }}</p>
+</header>
+<div class="acct-transaction-detail">
+  <section class="acct-card" aria-labelledby="entry-heading">
+    <h2 id="entry-heading">Wallet entry</h2>
+    <dl class="acct-entry-details">
+      <dt>Amount</dt><dd class="{% if entry.amount > 0 %}acct-positive{% elif entry.amount < 0 %}acct-negative{% endif %}">{{ entry.amount|isk }}{% if entry.amount != None %} ISK{% endif %}</dd>
+      {% if entry.balance != None %}<dt>Balance</dt><dd>{{ entry.balance|isk }} ISK</dd>{% endif %}
+      <dt>Reference type</dt><dd>{{ entry.ref_type }}</dd>
+      <dt>Imported reason</dt><dd class="acct-entry-text">{{ entry.reason|default:"—" }}</dd>
+      <dt>Description</dt><dd class="acct-entry-text">{{ entry.description|default:"—" }}</dd>
+      <dt>First party ID</dt><dd>{{ entry.first_party_id|default_if_none:"—" }}</dd>
+      <dt>Second party ID</dt><dd>{{ entry.second_party_id|default_if_none:"—" }}</dd>
+    </dl>
+  </section>
+  <section class="acct-card" aria-labelledby="classification-heading">
+    <h2 id="classification-heading">Reporting classification</h2>
+    <dl class="acct-entry-details">
+      <dt>Category</dt><dd>{{ classification.category_label }}{% if classification.subcategory_label %} / {{ classification.subcategory_label }}{% endif %}{% if classification.uncategorized %}<span class="acct-journal-secondary">Uncategorized</span>{% endif %}</dd>
+      {% if entry.reporting_reason %}<dt>Reporting reason</dt><dd class="acct-entry-text">{{ classification.reason }}</dd>{% endif %}
+      <dt>Recurrence</dt><dd>{{ classification.recurrence.label }}</dd>
+      <dt>Statement</dt><dd>{% if entry.amount or classification.exclusion %}{{ classification.status }}{% else %}No amount to report{% endif %}</dd>
+    </dl>
+    {% if classification.category and user.is_staff %}
+      {% if perms.accountant.view_reftyperule or perms.accountant.change_reftyperule %}
+        <p><a class="acct-text-link" href="{% url 'admin:accountant_reftyperule_change' classification.category.pk %}">Category settings ↗</a></p>
+      {% endif %}
+    {% endif %}
+    {% if form %}
+      <form class="acct-override-form" method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="acct-transaction-actions">
+          <button class="acct-button" type="submit">Save classification</button>
+          {% if has_override %}<button class="acct-link" name="action" value="reset" type="submit" formnovalidate>Reset to automatic</button>{% endif %}
+        </div>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "accountant/base.html" %}
+{% load accountant tz %}
+{% block page_title %}Transactions · {{ dashboard.name }}{% endblock %}
+{% block accountant_content %}
+<header class="acct-heading acct-heading-row">
+  <div>
+    <a class="acct-text-link" href="{% url 'accountant:dashboard' dashboard.pk %}">← {{ dashboard.name }}</a>
+    <h1 class="acct-transaction-title">Transactions</h1>
+    <p>Review wallet entries retained since {{ cutoff|utc|date:"j M Y" }}.</p>
+  </div>
+  {% if user.is_staff and perms.accountant.view_reftyperule or user.is_staff and perms.accountant.change_reftyperule %}
+    <a class="acct-text-link" href="{% url 'admin:accountant_reftyperule_changelist' %}?dashboard__id__exact={{ dashboard.pk }}">Category settings ↗</a>
+  {% endif %}
+</header>
+
+<form class="acct-card acct-transaction-filters" method="get">
+  {% if form.errors %}<div class="acct-notice" role="alert">{{ form.errors }}</div>{% endif %}
+  <div class="acct-filter-grid">
+    {% for field in form.visible_fields %}
+      <div{% if field.name == "q" or field.name == "division" %} class="acct-filter-wide"{% endif %}>{{ field.label_tag }}{{ field }}</div>
+    {% endfor %}
+  </div>
+  <div class="acct-transaction-actions">
+    <button class="acct-button" type="submit">Filter transactions</button>
+    <a class="acct-text-link" href="{% url 'accountant:transactions' dashboard.pk %}">Clear filters</a>
+  </div>
+</form>
+
+<div class="acct-table-wrap" tabindex="0" role="region" aria-label="Transactions, scroll horizontally">
+  <table class="acct-table acct-journal-table">
+    <caption class="visually-hidden">Wallet transactions for {{ dashboard.name }}</caption>
+    <thead><tr>
+      <th scope="col">Date (UTC)</th><th scope="col">Division</th><th scope="col">Reason / description</th>
+      <th scope="col">Category</th><th scope="col">Recurrence</th><th scope="col">Amount (ISK)</th>
+    </tr></thead>
+    <tbody>
+      {% for entry, classification, division in transactions %}
+      <tr>
+        <th scope="row">
+          <a class="acct-text-link" href="{% url 'accountant:transaction_detail' dashboard.pk entry.pk %}{% querystring %}">
+            {{ entry.date|utc|date:"j M Y, H:i" }}
+            <span class="acct-journal-secondary">#{{ entry.entry_id }}</span>
+          </a>
+        </th>
+        <td>{{ division.corporation.name }}<span class="acct-journal-secondary">{{ division.division }} {{ division.name }}</span></td>
+        <td class="acct-journal-reason">{{ classification.reason|default:entry.description|default:"—"|truncatechars:180 }}</td>
+        <td>{{ classification.category_label }}
+          {% if classification.subcategory_label %}<span class="acct-journal-secondary">{{ classification.subcategory_label }}</span>{% endif %}
+          {% if not classification.category %}<span class="acct-journal-secondary">Uncategorized</span>{% endif %}
+        </td>
+        <td>{{ classification.recurrence.label }}{% if classification.mode != "row" or classification.exclusion %}<span class="acct-journal-secondary">{{ classification.status }}</span>{% endif %}</td>
+        <td class="acct-journal-amount {% if entry.amount > 0 %}acct-positive{% elif entry.amount < 0 %}acct-negative{% endif %}">{{ entry.amount|isk }}</td>
+      </tr>
+      {% empty %}
+      <tr><td class="acct-empty" colspan="6">{% if form.errors %}Correct the filters to see matching transactions.{% else %}No transactions match these filters.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if previous_page or next_page %}
+<nav class="acct-pagination" aria-label="Transaction pages">
+  {% if previous_page %}<a class="acct-text-link" href="{% querystring page=previous_page %}" rel="prev">← Previous</a>{% endif %}
+  <span>Page {{ page }}</span>
+  {% if next_page %}<a class="acct-text-link" href="{% querystring page=next_page %}" rel="next">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

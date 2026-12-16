@@ -75,7 +75,38 @@ class JournalEntry(models.Model):
 class DisplayMode(models.TextChoices):
     ROW = "row", "Separate row"
     OTHER = "other", "Bundle into Other"
+    HIDDEN = "hidden", "Hide (include in totals)"
     IGNORE = "ignore", "Ignore (exclude from totals)"
+
+
+class Recurrence(models.TextChoices):
+    RECURRING = "recurring", "Recurring"
+    EXCEPTIONAL = "exceptional", "Exceptional"
+
+
+class RecurrenceRule(models.Model):
+    recurrence = models.CharField(max_length=11, choices=Recurrence.choices, blank=True)
+    revenue_recurrence = models.CharField(
+        max_length=11,
+        choices=Recurrence.choices,
+        blank=True,
+        help_text="Optional override for positive amounts.",
+    )
+    expense_recurrence = models.CharField(
+        max_length=11,
+        choices=Recurrence.choices,
+        blank=True,
+        help_text="Optional override for negative amounts.",
+    )
+
+    class Meta:
+        abstract = True
+
+    def recurrence_for(self, amount):
+        if amount:
+            directional = self.revenue_recurrence if amount > 0 else self.expense_recurrence
+            return directional or self.recurrence
+        return self.recurrence
 
 
 class IskUnit(models.TextChoices):
@@ -109,6 +140,7 @@ class Dashboard(models.Model):
     class Meta:
         ordering = ("name",)
         default_permissions = ("add", "change", "delete", "view")
+        permissions = [("classify_transactions", "Can classify dashboard transactions")]
 
     def __str__(self):
         return self.name
@@ -159,11 +191,17 @@ class ExcludedEntity(models.Model):
         return f"{self.display_name} ({identity})" if self.display_name else identity
 
 
-class RefTypeRule(models.Model):
+class RefTypeRule(RecurrenceRule):
     dashboard = models.ForeignKey(Dashboard, on_delete=models.CASCADE, related_name="ref_rules")
     ref_type = models.CharField(max_length=128, validators=[ref_validator])
     display_name = models.CharField(max_length=128)
     mode = models.CharField(max_length=6, choices=DisplayMode.choices, default=DisplayMode.ROW)
+    revenue_mode = models.CharField(
+        max_length=6, choices=[("", "Use category mode"), *DisplayMode.choices], blank=True
+    )
+    expense_mode = models.CharField(
+        max_length=6, choices=[("", "Use category mode"), *DisplayMode.choices], blank=True
+    )
     split_reasons = models.BooleanField(default=False)
     order = models.PositiveSmallIntegerField(default=100)
 
@@ -176,8 +214,14 @@ class RefTypeRule(models.Model):
     def __str__(self):
         return f"{self.dashboard}: {self.ref_type}"
 
+    def mode_for(self, amount):
+        if amount:
+            directional = self.revenue_mode if amount > 0 else self.expense_mode
+            return directional or self.mode
+        return self.mode
 
-class ReasonRule(models.Model):
+
+class ReasonRule(RecurrenceRule):
     class MatchType(models.TextChoices):
         EXACT = "exact", "Exact (case-sensitive)"
         IEXACT = "iexact", "Exact (case-insensitive)"
@@ -216,3 +260,17 @@ class ReasonRule(models.Model):
 
     def __str__(self):
         return self.display_name
+
+
+class TransactionOverride(models.Model):
+    dashboard = models.ForeignKey(Dashboard, on_delete=models.CASCADE)
+    entry = models.ForeignKey(JournalEntry, on_delete=models.CASCADE, related_name="overrides")
+    category = models.ForeignKey(RefTypeRule, null=True, blank=True, on_delete=models.SET_NULL)
+    subcategory = models.ForeignKey(ReasonRule, null=True, blank=True, on_delete=models.SET_NULL)
+    reporting_reason = models.TextField(blank=True)
+    recurrence = models.CharField(max_length=11, choices=Recurrence.choices, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("dashboard", "entry"), name="acct_unique_override"),
+        ]

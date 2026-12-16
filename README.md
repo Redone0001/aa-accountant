@@ -63,12 +63,20 @@ Restart your AA web services, Celery workers, and Celery beat using your deploym
 To upgrade an existing installation:
 
 ```sh
-pip install --upgrade git+https://github.com/Redone0001/aa-accountant.git
-python manage.py migrate
+python -m pip install --no-deps --force-reinstall "git+https://github.com/Redone0001/aa-accountant.git@master"
+python manage.py migrate accountant
 python manage.py collectstatic --noinput
 ```
 
-Restart the AA web services and Celery workers after upgrading. Version 0.1.5 merges reason rows with identical display names; no new migration is needed for this version. Run `migrate` to apply any earlier pending migrations, including the reason match types added in 0.1.4. Existing reason rules retain their match types and custom display names.
+Restart the AA web services and Celery workers after upgrading. Migration `0004_transaction_classification` adds transaction overrides and directional reporting settings. Existing category display modes, reason matches, and journal entries carry forward.
+
+## Reviewing transactions
+
+Open a dashboard and select **Review transactions**. Filter by date, wallet division, direction, category, subcategory, recurrence, or search imported and reporting reasons, descriptions, reference types, and journal IDs. Use **Uncategorized** in the category filter to find entries with an unconfigured reference type or an unmatched reason in a split category.
+
+Users with `accountant.export_journal` can view transactions on their visible dashboards. Grant `accountant.classify_transactions` to users who should review and edit transactions without needing CSV export access. Both roles also require `accountant.view_dashboard` and access to the selected dashboard.
+
+On a transaction, select a category, pick a subcategory, or supply a corrected reporting reason for automatic matching. Selecting a subcategory assigns its parent category. Set **Recurrence** to override the rule for that entry, or use **Reset to automatic** to clear its corrections. Changes apply to the selected dashboard. The entry's amount determines whether it appears under revenue or expenses, and imported fields remain available in the wallet entry and raw CSV.
 
 ## Category rules
 
@@ -101,7 +109,22 @@ Enter the text or keyword without quotation marks. Contains is a literal substri
 
 Reason rules with **identical display names** merge into one row within the same reference type and dashboard. For example, add `ABC` and `ZXY` as two **Contains (case-insensitive)** rules, both named **abc, ABC, ZXY**. Payments containing `abc`, `ABC` or `ZXY` contribute to that single row, including its monthly and corporation totals. A payment containing both keywords counts once. Display names must use identical spelling and capitalization. The earliest rule by Order and then database ID determines the merged row's position, even if that rule has no matching entries. Revenue and expenses remain separate, as do different reference types. The automatic **Other reasons** bucket stays separate from configured rules, even if a rule uses that display name.
 
-**Separate row** creates its own category; **Bundle into Other** merges into the section's Other row; **Ignore** excludes entries from both rows and totals. Unknown ref types follow the dashboard's unconfigured mode, initially Other. Reasons are subdivided only for separate rows.
+In **Category settings**, choose a shared display mode and optionally override it under **Revenue mode** or **Expense mode**. For example, leave corporation withdrawals on **Separate row** for SRP expenses and choose **Hide (include in totals)** or **Ignore (exclude from totals)** for incoming withdrawals.
+
+| Mode | Statement rows | Revenue, expense, and net totals |
+| --- | --- | --- |
+| Separate row | Category with reason rows if enabled | Included |
+| Bundle into Other | Shared Other row | Included |
+| Hide (include in totals) | Hidden | Included |
+| Ignore (exclude from totals) | Hidden | Excluded |
+
+Unknown ref types follow the dashboard's unconfigured mode, initially Other.
+
+### Recurring and exceptional
+
+Use the statement's **Recurrence** filter to show **Both**, **Recurring**, or **Exceptional**. The monthly figures, annual totals, and net profit/loss use the selected set of transactions.
+
+Configured categories default to **Recurring**, with the same setting for revenue and expenses. Use **Revenue recurrence** or **Expense recurrence** to override one direction. Matched subcategories inherit the category's effective recurrence unless they have their own settings. For subcategories shared by several match rules, the first rule by order and ID sets recurrence. Unconfigured reference types and unmatched reasons in split categories default to **Exceptional**. A saved transaction-level recurrence takes precedence over these defaults.
 
 Positive entries appear under revenue and negative entries under expenses. A category containing both signs appears in both sections, with separate totals. Zero or missing amounts do not contribute. Expand categories, then reason rows, to see each corporation's contribution across its selected divisions. Several divisions of one corporation merge into one corporation row. Expand all / Collapse all are keyboard accessible.
 
