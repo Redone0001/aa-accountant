@@ -2,13 +2,17 @@ import csv
 import io
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from allianceauth.authentication.models import UserProfile
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import Group
 from django.test import Client
 from django.urls import reverse
-from esi.models import CallbackRedirect, Scope
+from django.utils.timezone import now
+from esi.models import CallbackRedirect, Scope, Token
 
 from accountant.models import RefTypeRule
 from accountant.services.esi import SCOPES
@@ -31,6 +35,25 @@ def test_views_reject_anonymous_and_unauthorized(client, user, board, source):
     client.force_login(user)
     for path in paths:
         assert client.get(path).status_code == 403
+
+
+def test_aa_menu_permission_and_main_character_gate(client, user, grant):
+    grant(user, "manage_sources")
+    client.force_login(user)
+    index = reverse("accountant:index")
+
+    def sidebar_link():
+        response = client.get(reverse("accountant:sources"))
+        assert response.status_code == 200
+        return BeautifulSoup(response.content, "html.parser").select_one(
+            f'#sidebar-menu a[href="{index}"]'
+        )
+
+    assert sidebar_link() is None
+    grant(user, "view_dashboard")
+    assert sidebar_link().get_text(strip=True) == "Accountant"
+    UserProfile.objects.filter(user=user).update(main_character=None)
+    assert client.get(index).url == reverse("authentication:dashboard")
 
 
 def test_real_aa_templates_report_and_configuration(client, user, grant, board, entry):
@@ -152,15 +175,47 @@ def test_sso_callback_confirmation_and_token_selection(client, user, grant, toke
     assert response.status_code == 200
     assert f'name="_token" value="{token.pk}"' in response.content.decode()
     assert not source.corporation.token_id
+    # Expire the selection so django-esi refreshes it during POST validation.
+    Token.objects.filter(pk=token.pk).update(created=now() - timedelta(days=1))
+
+    def refresh(expired):
+        expired.created = now()
+        expired.access_token = "new-access"
+        Token.objects.filter(pk=expired.pk).update(
+            created=expired.created, access_token=expired.access_token
+        )
+
+    def response_for(text):
+        return SimpleNamespace(status_code=200, text=text, headers={})
+
+    responses = [
+        response_for('{"corporation_id": 98000001}'),
+        response_for('{"roles": ["Accountant"]}'),
+        response_for('{"name": "Northstar Industries"}'),
+        response_for('[{"division": 1}]'),
+    ]
     with (
-        patch(
-            "esi.managers.TokenQueryset.require_valid", autospec=True, side_effect=lambda self: self
-        ),
-        patch(
-            "accountant.views.authorize_corporation", return_value=source.corporation
-        ) as authorize,
+        patch.object(Token, "refresh", autospec=True, side_effect=refresh) as rotate,
+        patch("requests.Session.get", side_effect=responses) as get,
     ):
         response = client.post(path, {"_token": token.pk})
     assert response.status_code == 302
-    authorize.assert_called_once()
+    rotate.assert_called_once()
+    assert get.call_args_list[0].args[0].endswith("/characters/90000001")
+    assert get.call_args_list[1].kwargs["headers"]["Authorization"] == "Bearer new-access"
+    assert get.call_args.args[0].endswith("/corporations/98000001/wallets")
+    source.corporation.refresh_from_db()
+    assert source.corporation.token_id == token.pk
     offline.assert_called_once_with(source.corporation.pk)
+
+
+@pytest.mark.parametrize("wrong_owner", [True, False])
+def test_sso_callback_rechecks_owner_and_scopes(client, user, grant, token, wrong_owner):
+    grant(user, "manage_sources")
+    token.scopes.add(Scope.objects.get_or_create(name=SCOPES[0])[0])
+    if wrong_owner:
+        token.scopes.add(Scope.objects.get_or_create(name=SCOPES[1])[0])
+        Token.objects.filter(pk=token.pk).update(user=None)
+    client.force_login(user)
+    CallbackRedirect.objects.create(session_key=client.session.session_key, token=token)
+    assert client.get(reverse("accountant:connect")).status_code == 403

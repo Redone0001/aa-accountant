@@ -1,4 +1,28 @@
-# Verification — AA Accountant 0.1.5
+# AA Accountant verification
+
+## 0.1.6a1 integration tests
+
+On December 22, 2026, the full suite passed on Python 3.14.6 with SQLite. Each column shows the number of passing tests for that django-esi version.
+
+| Alliance Auth | Django | 10.0.0 | 10.1.0 | 10.2.0 |
+| --- | --- | ---: | ---: | ---: |
+| 5.6.0 | 5.2.20 | 90 | 90 | 90 |
+| 5.7.1 | 5.2.20 | 90 | 90 | 90 |
+| 6.0.0a2 | 6.1.4 | 90 | 90 | 90 |
+
+With django-esi 10.2.0, all three environments passed Django system checks, fresh migrations, Accountant migration drift checks and static file collection. Ruff checks and formatting passed. The source distribution and wheel built successfully.
+
+### Upgrade coverage
+
+- Created separate AA 5.6.0 and 5.7.1 databases with Accountant at `007c955` through migration `0004_transaction_classification`. Seeded synthetic users, permissions, group restrictions, EVE affiliations, a token with both scopes, wallet entries, an exclusion, reason rules and an override.
+- Migrated each database copy to AA 6.0.0a2 with the AA integrity checks enabled. Character, corporation, alliance and faction primary keys became their EVE IDs. The main character and ownership links resolved correctly. All rows in the ten Accountant tables matched their pre-upgrade snapshots and SQLite reported no foreign key violations.
+- Checked dashboard access, net totals, transfer and exclusion counts, transaction detail and CSV values. Reimporting a journal entry retained its override. Deleting the test token cleared the source token link and preserved the journal.
+- `tests/test_migrations.py` exercises the original Accountant schema through the latest migration on each AA version. The only external migration dependencies are Django auth `0012` and django-esi's squashed `0013`. There is no dependency on a removed AA migration.
+- `tests/test_views.py` checks the AA sidebar, main character requirement and django-esi selection flow. An expired selection refreshes once. Calls to ESI use the character and corporation EVE IDs, and the queued job receives the local corporation key.
+
+These are offline checks. EVE SSO, ESI responses and task dispatch used test doubles. MySQL/MariaDB and live workers were not exercised. The test environments omit AA's native `mysqlclient` dependency.
+
+## 0.1.5
 
 Verified on November 1, 2026 with Python 3.12.14, Alliance Auth 5.6.0, Django 5.2.18, django-esi 10.1.0 and SQLite. ESI, SSO credentials, the Celery broker and Redis are test doubles; this does not claim a live corporation import or production deployment.
 

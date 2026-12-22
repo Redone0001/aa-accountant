@@ -4,16 +4,26 @@ An installable Alliance Auth plugin for retained corporation wallet journals and
 
 ## Requirements
 
-- Alliance Auth 5.x, Python 3.10+, Django 5.2, django-esi 10.x.
+Version `0.1.6a1` is an integration prerelease. Use the Python and Django versions supported by your AA release.
+
+| Tested Alliance Auth | Python range required by AA | Django |
+| --- | --- | --- |
+| 5.6.0 | 3.10–3.14 | 5.2 |
+| 5.7.1 | 3.12–3.14 | 5.2 |
+| [6.0.0a2](https://pypi.org/project/allianceauth/6.0.0a2/) | 3.12–3.15 | 6.1 |
+
+- django-esi 10.x with a version compatible with your Python interpreter.
 - A working AA EVE SSO setup, Celery worker, beat scheduler, and database.
 - An authorized character in each corporation with Accountant, Junior Accountant, Director or CEO access. ESI remains the authority for wallet access.
 
+For AA 6.0.0a2, check the database version before upgrading. AA requires `mysqlclient>=2.3` and [Django 6.1 requires MySQL 8.4+ or MariaDB 10.11+](https://docs.djangoproject.com/en/6.1/releases/6.1/#backwards-incompatible-changes-in-6-1) when using its MySQL backend.
+
 ## Install
 
-In your existing AA virtual environment, install from the public [GitHub repository](https://github.com/Redone0001/aa-accountant):
+Install in an existing AA test environment with its dependencies already installed. Select `allianceauth==6.0.0a2` explicitly when testing that alpha. An unpinned install can select a stable AA 5 release. Replace the branch name below with the tested commit SHA for a reproducible installation.
 
 ```sh
-pip install git+https://github.com/Redone0001/aa-accountant.git
+python -m pip install --no-deps "git+https://github.com/Redone0001/aa-accountant.git@codex/aa-v6-integration"
 ```
 
 Add to your AA `settings/local.py`:
@@ -60,15 +70,17 @@ Restart your AA web services, Celery workers, and Celery beat using your deploym
 6. In **Dashboards**, create a named dashboard, choose the wallet divisions across any corporations, and select its default ISK unit. If allowed groups is empty, all users with `view_dashboard` may view it. Otherwise only those groups (and superusers) may view it. Staff status alone does not bypass this restriction.
 7. Add reference type rules inline by selecting from the predefined list. Each option shows a readable name and its exact ESI identifier. The display name fills automatically and can be customized. Use their change link, or **Ref type rules**, to add reason rules. Staff configuration access uses Django's ordinary per-model admin permissions. Configuration administrators are trusted to choose the data and groups a dashboard exposes.
 
-To upgrade an existing installation:
+### Upgrading an existing test installation
+
+For an AA 5 to 6 upgrade, apply all outstanding AA 5 migrations and back up the database before switching environments. Keep Accountant installed while running AA's full migration plan and integrity checks. Use the install command above in the target environment, then run the following commands.
 
 ```sh
-python -m pip install --no-deps --force-reinstall "git+https://github.com/Redone0001/aa-accountant.git@master"
-python manage.py migrate accountant
+python manage.py migrate
 python manage.py collectstatic --noinput
+python manage.py check
 ```
 
-Restart the AA web services and Celery workers after upgrading. Migration `0004_transaction_classification` adds transaction overrides and directional reporting settings. Existing category display modes, reason matches, and journal entries carry forward.
+Restart the AA web services and Celery workers after upgrading. Migration `0004_transaction_classification` adds transaction overrides and directional reporting settings. Version `0.1.6a1` needs no additional Accountant migration. Wallet divisions reference Accountant's own corporation records. Journals and exclusions store EVE IDs directly, and the token link still points to `esi.Token`. AA's change to EVE primary keys requires no remapping of these values.
 
 ## Reviewing transactions
 

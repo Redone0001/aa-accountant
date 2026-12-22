@@ -4,13 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aa-accountant"
-version = "0.1.5"
+version = "0.1.6a1"
 description = "Corporation wallet history and monthly profit-and-loss dashboards for Alliance Auth"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-dependencies = ["allianceauth>=5,<6", "django-esi>=10,<11"]
-classifiers = ["Framework :: Django :: 5.2", "Programming Language :: Python :: 3", "Environment :: Web Environment"]
+dependencies = ["allianceauth>=5,<7", "django-esi>=10,<11"]
+classifiers = [
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.1",
+    "Programming Language :: Python :: 3",
+    "Environment :: Web Environment",
+]
 
 [project.urls]
 Homepage = "https://github.com/Redone0001/aa-accountant"

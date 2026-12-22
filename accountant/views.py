@@ -335,10 +335,10 @@ def sources(request):
 @permission_required("accountant.manage_sources", raise_exception=True)
 @token_required(scopes=SCOPES)
 def connect(request, token):
-    if (
-        token.user_id != request.user.pk
-        or not Token.objects.filter(pk=token.pk).require_scopes(SCOPES).exists()
-    ):
+    # token_required can refresh a separate instance while validating the selection.
+    # Read the current credentials when checking ownership and scopes, including on callback.
+    token = Token.objects.filter(pk=token.pk, user=request.user).require_scopes(SCOPES).first()
+    if token is None:
         raise PermissionDenied
     # The SSO return is a GET. Present a CSRF-protected confirmation before saving a source.
     if request.method == "POST":
